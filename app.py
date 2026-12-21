@@ -97,5 +97,3 @@ if not widok_historii.empty:
     )
 else:
     st.info("Brak danych do wyświetlenia na wykresie.")
-else:
-    st.info("Brak danych do wyświetlenia na wykresie.")
