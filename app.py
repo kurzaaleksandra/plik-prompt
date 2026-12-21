@@ -54,3 +54,18 @@ st.dataframe(widok_tabeli, hide_index=True)
 
 if fraza.strip() and widok_tabeli.empty:
     st.info("Brak towarów pasujących do wpisanej frazy.")
+
+# --- WYKRES ZAPASÓW ---
+# Streamlit uruchamia skrypt od nowa po każdej operacji i wczytuje aktualny DataFrame,
+# więc wykres odświeża się automatycznie razem z tabelą.
+st.subheader("Wykres zapasów")
+if not widok_tabeli.empty:
+    st.bar_chart(
+        widok_tabeli,
+        x="nazwa",
+        y="liczba",
+        x_label="Towar",
+        y_label="Liczba sztuk",
+    )
+else:
+    st.info("Brak danych do wyświetlenia na wykresie.")
