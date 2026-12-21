@@ -1,20 +1,30 @@
 """Interfejs Streamlit dla aplikacji magazynowej (Etap 1 z 3)."""
 
+from datetime import date
 import streamlit as st
-from magazyn import generuj_towary, przyjecie, wydanie
+from magazyn import (
+    generuj_historie,
+    generuj_towary,
+    przyjecie,
+    wydanie,
+    zaktualizuj_historie,
+)
 
 st.set_page_config(page_title="Magazyn - Etap 1", layout="centered")
 st.title("Magazyn opakowań i materiałów wysyłkowych")
 st.caption("Etap 1 z 3: dane istnieją wyłącznie w pamięci sesji (bez plików i bazy danych).")
 
-# Generowanie danych tylko raz na sesję użytkownika
+# Generowanie danych i historii zmian tylko raz na sesję użytkownika
 if "towary" not in st.session_state:
     st.session_state["towary"] = generuj_towary(seed=42)
+if "historia" not in st.session_state:
+    st.session_state["historia"] = generuj_historie(st.session_state["towary"])
 
 # Formularz grupuje pola i uruchamia logikę dopiero po kliknięciu przycisku
 with st.form("formularz_operacji", clear_on_submit=False):
     nazwa_towaru = st.text_input("Towar", placeholder="np. Paleta EUR lub nowy towar")
     ilosc = st.number_input("Ilość", min_value=1, step=1, value=1)
+    data_operacji = st.date_input("Data operacji", value=date.today())
     operacja = st.radio(
         "Przyjęcie / Wydanie",
         options=["Przyjęcie", "Wydanie"],
@@ -25,15 +35,21 @@ with st.form("formularz_operacji", clear_on_submit=False):
 if zatwierdzono:
     try:
         if operacja == "Przyjęcie":
-            st.session_state["towary"] = przyjecie(
-                st.session_state["towary"], nazwa_towaru, int(ilosc)
+            nowe_towary = przyjecie(
+                st.session_state["towary"], nazwa_towaru, int(ilosc), data_operacji
             )
-            st.success(f"Przyjęto: {nazwa_towaru.strip()} ({int(ilosc)} szt.).")
+            komunikat = f"Przyjęto: {nazwa_towaru.strip()} ({int(ilosc)} szt.)."
         else:
-            st.session_state["towary"] = wydanie(
-                st.session_state["towary"], nazwa_towaru, int(ilosc)
+            nowe_towary = wydanie(
+                st.session_state["towary"], nazwa_towaru, int(ilosc), data_operacji
             )
-            st.success(f"Wydano: {nazwa_towaru.strip()} ({int(ilosc)} szt.).")
+            komunikat = f"Wydano: {nazwa_towaru.strip()} ({int(ilosc)} szt.)."
+
+        st.session_state["towary"] = nowe_towary
+        st.session_state["historia"] = zaktualizuj_historie(
+            st.session_state["historia"], nowe_towary, nazwa_towaru, data_operacji
+        )
+        st.success(komunikat)
     except ValueError as blad:
         st.error(str(blad))
 
@@ -50,22 +66,36 @@ if fraza.strip():
     )
     widok_tabeli = widok_tabeli.loc[maska_filtra]
 
-st.dataframe(widok_tabeli, hide_index=True)
+st.dataframe(
+    widok_tabeli,
+    hide_index=True,
+    column_config={
+        "nazwa": "Nazwa",
+        "liczba": "Liczba sztuk",
+        "data": st.column_config.DateColumn("Data", format="YYYY-MM-DD"),
+    },
+)
 
 if fraza.strip() and widok_tabeli.empty:
     st.info("Brak towarów pasujących do wpisanej frazy.")
 
-# --- WYKRES ZAPASÓW ---
-# Streamlit uruchamia skrypt od nowa po każdej operacji i wczytuje aktualny DataFrame,
-# więc wykres odświeża się automatycznie razem z tabelą.
-st.subheader("Wykres zapasów")
-if not widok_tabeli.empty:
-    st.bar_chart(
-        widok_tabeli,
-        x="nazwa",
+# --- WYKRES LINIOWY ZAPASÓW W CZASIE ---
+# Wykres korzysta z historii zmian zapisanej w pamięci sesji i aktualizuje się po każdej operacji.
+st.subheader("Wykres zapasów w czasie")
+widok_historii = st.session_state["historia"].loc[
+    st.session_state["historia"]["nazwa"].isin(widok_tabeli["nazwa"])
+]
+
+if not widok_historii.empty:
+    st.line_chart(
+        widok_historii,
+        x="data",
         y="liczba",
-        x_label="Towar",
+        color="nazwa",
+        x_label="Data",
         y_label="Liczba sztuk",
     )
+else:
+    st.info("Brak danych do wyświetlenia na wykresie.")
 else:
     st.info("Brak danych do wyświetlenia na wykresie.")
